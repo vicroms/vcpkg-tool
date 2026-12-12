@@ -333,6 +333,41 @@ try
     Throw-IfFailed
     Require-FileNotExists $installRoot/vcpkg/vcpkg-lock.json
 
+    Write-Trace 'registries sharing a reference refresh it only once during install'
+    # Both baselines are new to the cache, and the secondary baseline is not reachable from HEAD.
+    git -C $gitRegistryUpstream switch $gitSecondaryBranch
+    Throw-IfFailed
+    git -C $gitRegistryUpstream @gitConfigOptions commit --allow-empty -m 'Advance the secondary baseline'
+    Throw-IfFailed
+    $newSecondaryBaseline = git -C $gitRegistryUpstream rev-parse HEAD
+    Throw-IfFailed
+    git -C $gitRegistryUpstream switch $gitMainBranch
+    Throw-IfFailed
+    git -C $gitRegistryUpstream checkout $gitSecondaryBranch -- vcpkg-internal-e2e-test-port2 `
+        versions/v-/vcpkg-internal-e2e-test-port2.json
+    Throw-IfFailed
+    git -C $gitRegistryUpstream @gitConfigOptions commit -m 'Add the second port to the main versions tree'
+    Throw-IfFailed
+    $newMainBaseline = git -C $gitRegistryUpstream rev-parse HEAD
+    Throw-IfFailed
+
+    $vcpkgConfigurationJson.registries[0].baseline = $newMainBaseline
+    $vcpkgConfigurationJson.registries[1].baseline = $newSecondaryBaseline
+    $vcpkgConfigurationJson.registries[1].reference = 'HEAD'
+    Set-Content -Path 'vcpkg-configuration.json' -Value (ConvertTo-Json -Depth 5 -InputObject $vcpkgConfigurationJson)
+    $out = Run-VcpkgAndCaptureOutput install @commonArgs '--feature-flags=registries,manifests' --dry-run
+    Throw-IfFailed
+    $fetchLine = "Fetching registry information from $gitRegistryUpstream (HEAD)..."
+    $fetchMatches = ([regex]::Matches($out, [regex]::Escape($fetchLine))).Count
+    if ($fetchMatches -ne 1) {
+        throw "Expected 1 fetch of HEAD for $gitRegistryUpstream, got $fetchMatches`n$out"
+    }
+
+    $vcpkgConfigurationJson.registries[0].baseline = $gitMainBaselineCommit
+    $vcpkgConfigurationJson.registries[1].baseline = $gitSecondaryBaselineCommit
+    $vcpkgConfigurationJson.registries[1].reference = $gitSecondaryBranch
+    Set-Content -Path 'vcpkg-configuration.json' -Value (ConvertTo-Json -Depth 5 -InputObject $vcpkgConfigurationJson)
+
     # Using the cached refs in the registries git repo means we can reinstall without pulling from the upstream registry,
     # even after deleting both the installed tree and the upstream repository.
     Remove-Item -Recurse -Force $installRoot -ErrorAction SilentlyContinue

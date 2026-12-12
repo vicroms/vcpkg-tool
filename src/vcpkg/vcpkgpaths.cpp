@@ -287,6 +287,7 @@ namespace
         Lazy<ToolsetsInformation> toolsets;
         Lazy<std::map<std::string, std::string>> cmake_script_hashes;
         Lazy<std::string> ports_cmake_hash;
+        std::map<RemoteRegistryTrackingRef, ExpectedL<std::string>> remote_registry_fetches;
     };
 
     Path compute_registries_cache_root(const ReadOnlyFilesystem& fs, const VcpkgCmdArguments& args)
@@ -920,6 +921,30 @@ namespace vcpkg
 
         context.report(DiagnosticLine{DiagKind::Note, msg::format(msgWhileGettingLocalTreeIshObjectsForPorts)});
         return nullopt;
+    }
+
+    const ExpectedL<std::string>& VcpkgPaths::git_refresh_remote_registry(StringView repo, StringView reference) const
+    {
+        auto tracking_ref = RemoteRegistryTrackingRef::from_repo_and_reference(get_filesystem(), repo, reference);
+        auto& fetches = m_pimpl->remote_registry_fetches;
+        if (const auto* result = Util::lookup_value(fetches, tracking_ref))
+        {
+            return *result;
+        }
+
+        msg::println(msgFetchingRegistryInfo, msg::url = repo, msg::value = reference);
+        auto result = git_fetch_from_remote_registry(repo, reference);
+        return fetches.emplace(std::move(tracking_ref), std::move(result)).first->second;
+    }
+
+    bool VcpkgPaths::git_remote_registry_commit_is_fresh(StringView repo, StringView reference) const
+    {
+        const auto& fetches = m_pimpl->remote_registry_fetches;
+        if (fetches.empty()) return false;
+
+        const auto tracking_ref = RemoteRegistryTrackingRef::from_repo_and_reference(get_filesystem(), repo, reference);
+        const auto* result = Util::lookup_value(fetches, tracking_ref);
+        return result && result->has_value();
     }
 
     ExpectedL<std::string> VcpkgPaths::git_fetch_from_remote_registry(StringView repo, StringView reference) const

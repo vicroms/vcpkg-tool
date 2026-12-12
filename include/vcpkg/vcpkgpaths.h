@@ -118,6 +118,10 @@ namespace vcpkg
         // runs `git fetch {uri} {reference}`, records a local tracking ref, and returns the hash of that ref.
         // Use {reference} of "HEAD" for the default branch
         ExpectedL<std::string> git_fetch_from_remote_registry(StringView uri, StringView reference) const;
+        // Refreshes a registry at most once per URI and reference in this invocation.
+        const ExpectedL<std::string>& git_refresh_remote_registry(StringView uri, StringView reference) const;
+        // Whether this invocation already fetched the reference successfully.
+        bool git_remote_registry_commit_is_fresh(StringView uri, StringView reference) const;
         // Looks up the last fetched commit hash for `{uri}` and `{reference}` via its local tracking ref
         // in the remote-registry git cache without touching the network.
         Optional<std::string> git_find_remote_registry_cached_commit(StringView uri, StringView reference) const;

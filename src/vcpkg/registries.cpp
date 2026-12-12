@@ -111,19 +111,10 @@ namespace
     private:
         friend GitRegistryEntry;
 
-        const ExpectedL<std::string>& fetch_commit() const
-        {
-            return m_fetched_commit.get([this]() -> ExpectedL<std::string> {
-                m_fetched = true;
-                msg::println(msgFetchingRegistryInfo, msg::url = m_repo, msg::value = m_reference);
-                return m_paths.git_fetch_from_remote_registry(m_repo, m_reference);
-            });
-        }
-
         const ExpectedL<Path>& get_versions_tree_path() const
         {
             return m_versions_tree.get([this]() -> ExpectedL<Path> {
-                const auto& maybe_commit = fetch_commit();
+                const auto& maybe_commit = m_paths.git_refresh_remote_registry(m_repo, m_reference);
                 const auto* commit_id = maybe_commit.get();
                 if (!commit_id)
                 {
@@ -174,7 +165,7 @@ namespace
 
         ExpectedL<VersionsTreePathResult> get_stale_versions_tree_path() const
         {
-            if (m_fetched)
+            if (m_paths.git_remote_registry_commit_is_fresh(m_repo, m_reference))
             {
                 return get_unstale_stale_versions_tree_path();
             }
@@ -214,8 +205,6 @@ namespace
         std::string m_repo;
         std::string m_reference;
         std::string m_baseline_identifier;
-        mutable bool m_fetched = false;
-        DelayedInit<ExpectedL<std::string>> m_fetched_commit;
         mutable Optional<Path> m_stale_versions_tree;
         DelayedInit<ExpectedL<Path>> m_versions_tree;
         DelayedInit<ExpectedL<Baseline>> m_baseline;
@@ -746,7 +735,7 @@ namespace
             // We delay baseline validation until here to give better error messages and suggestions
             if (!is_git_sha(m_baseline_identifier))
             {
-                const auto& maybe_commit = fetch_commit();
+                const auto& maybe_commit = m_paths.git_refresh_remote_registry(m_repo, m_reference);
                 if (const auto* commit_id = maybe_commit.get())
                 {
                     return msg::format_error(
@@ -760,7 +749,7 @@ namespace
             auto maybe_contents = m_paths.git_show_from_remote_registry(m_baseline_identifier, path_to_baseline);
             if (!maybe_contents)
             {
-                const auto& maybe_commit = fetch_commit();
+                const auto& maybe_commit = m_paths.git_refresh_remote_registry(m_repo, m_reference);
                 if (!maybe_commit)
                 {
                     return maybe_commit.error();
