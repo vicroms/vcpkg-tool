@@ -1013,7 +1013,7 @@ namespace
             return format_version_git_entry_missing(port_name, version, last_loaded);
         }
 
-        return parent.m_paths.git_extract_tree_from_remote_registry(it->git_tree)
+        return parent.m_paths.git_extract_tree_from_remote_registry(it->git_tree, port_name)
             .then([this, &it](Path&& p) -> ExpectedL<SourceControlFileAndLocation> {
                 return Paragraphs::try_load_port_required(
                            parent.m_paths.get_filesystem(),

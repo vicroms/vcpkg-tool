@@ -322,8 +322,8 @@ try
 
     Run-Vcpkg install @commonArgs '--feature-flags=registries,manifests' --dry-run
     Throw-IfFailed
-    Require-FileExists $env:X_VCPKG_REGISTRIES_CACHE/git-trees/$vcpkgInternalE2eTestPortGitTree
-    Require-FileExists $env:X_VCPKG_REGISTRIES_CACHE/git-trees/$vcpkgInternalE2eTestPort2GitTree
+    Require-FileExists $env:X_VCPKG_REGISTRIES_CACHE/git-trees/vcpkg-internal-e2e-test-port/$vcpkgInternalE2eTestPortGitTree
+    Require-FileExists $env:X_VCPKG_REGISTRIES_CACHE/git-trees/vcpkg-internal-e2e-test-port2/$vcpkgInternalE2eTestPort2GitTree
     # This is both the selected baseline as well as the current HEAD
     Require-FileExists $env:X_VCPKG_REGISTRIES_CACHE/git-trees/$gitMainRefVersionsObject
     Require-FileExists $env:X_VCPKG_REGISTRIES_CACHE/git-trees/$gitSecondaryRefVersionsObject
@@ -737,7 +737,7 @@ if ($promisorDelta -gt 4) {
     throw "Promisor fetches grew with file count: delta=$promisorDelta for $($expectedFiles.Count) files"
 }
 
-$extractedTreeDir = Join-Path $buildtreesRoot "versioning_/versions/$v1GitTree"
+$extractedTreeDir = Join-Path $buildtreesRoot "versioning_/versions/tree0-test-port/$v1GitTree"
 foreach ($entry in $expectedFiles.GetEnumerator()) {
     $extractedFile = Join-Path $extractedTreeDir $entry.Key
     Require-FileExists $extractedFile
@@ -754,9 +754,11 @@ New-Item -ItemType Directory -Path $env:X_VCPKG_REGISTRIES_CACHE | Out-Null
 $mixedRegistries = @()
 $mixedPortTrees = @{}
 $mixedBaselines = @{}
+$mixedPortNames = @{}
 foreach ($objectFormat in 'sha1', 'sha256') {
     $registry = Join-Path $TestingRoot "registry-$objectFormat"
-    $portName = "mixed-registry-$objectFormat"
+    $portName = 'mixed-registry-' + ('a' * 32) + "-$objectFormat"
+    $mixedPortNames[$objectFormat] = $portName
     $reference = 'registry-test'
     $CurrentTest = "create $objectFormat registry"
     git @gitConfigOptions init "--object-format=$objectFormat" "--initial-branch=$reference" $registry
@@ -802,7 +804,7 @@ foreach ($objectFormat in 'sha1', 'sha256') {
 
 $mixedManifestDir = Join-Path $TestingRoot 'mixed-registry-manifest'
 New-Item -ItemType Directory -Path $mixedManifestDir | Out-Null
-@{ dependencies = @('mixed-registry-sha1', 'mixed-registry-sha256') } |
+@{ dependencies = @($mixedPortNames['sha1'], $mixedPortNames['sha256']) } |
     ConvertTo-Json | Set-Content "$mixedManifestDir/vcpkg.json"
 @{ 'default-registry' = $null; registries = $mixedRegistries } |
     ConvertTo-Json -Depth 5 | Set-Content "$mixedManifestDir/vcpkg-configuration.json"
@@ -834,7 +836,9 @@ foreach ($objectFormat in 'sha1', 'sha256') {
     if ($trackingRefs -notcontains $mixedBaselines[$objectFormat]) {
         throw "Expected a tracking ref in '$cacheGitDir', got: $($trackingRefs -join ', ')"
     }
-    Require-FileExists "$env:X_VCPKG_REGISTRIES_CACHE/git-trees/$($mixedPortTrees[$objectFormat])/portfile.cmake"
+    $portPathComponent = $mixedPortNames[$objectFormat].Substring(0, 32)
+    Require-FileExists "$env:X_VCPKG_REGISTRIES_CACHE/git-trees/$portPathComponent/$($mixedPortTrees[$objectFormat])/portfile.cmake"
+    Require-FileNotExists "$env:X_VCPKG_REGISTRIES_CACHE/git-trees/$($mixedPortNames[$objectFormat])"
 }
 
 $CurrentTest = 'reuse mixed-format registry tracking refs offline'

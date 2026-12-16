@@ -738,6 +738,12 @@ namespace vcpkg
         return sha.size() == 64 ? RegistriesObjectFormat::Sha256 : RegistriesObjectFormat::Sha1;
     }
 
+    static StringView git_tree_port_name_path_component(StringView port_name)
+    {
+        // Leave room for the Git tree hash and port files under Windows' MAX_PATH, including in LOCALAPPDATA.
+        return port_name.substr(0, 32);
+    }
+
     static StringView registries_object_format_name(RegistriesObjectFormat format)
     {
         switch (format)
@@ -969,15 +975,9 @@ namespace vcpkg
                                                   StringView git_tree,
                                                   const Path& dot_git_dir) const
     {
-        /* Check out a git tree into the versioned port recipes folder
-         *
-         * Since we are checking a git tree object, all files will be checked out to the root of `work-tree`.
-         * Because of that, it makes sense to use the git hash as the name for the directory. Tree hashes identify
-         * content, so the directory is not qualified by port name; this matches the remote registry `git-trees`
-         * layout. SHA-1 and SHA-256 trees have different lengths, so they cannot collide.
-         */
+        // All files are checked out to the root of the work tree, so the port name and hash identify its directory.
         const Filesystem& fs = get_filesystem();
-        auto destination = this->versions_output() / git_tree;
+        auto destination = this->versions_output() / git_tree_port_name_path_component(port_name) / git_tree;
         if (fs.exists(destination, IgnoreErrors{}))
         {
             return destination;
@@ -1390,9 +1390,14 @@ namespace vcpkg
         return LocalizedString::from_raw(std::move(bdc).to_string());
     }
 
-    ExpectedL<Path> VcpkgPaths::git_extract_tree_from_remote_registry(StringView tree) const
+    ExpectedL<Path> VcpkgPaths::git_extract_tree_from_remote_registry(StringView tree, StringView port_name) const
     {
         auto git_tree_final = m_pimpl->m_registries_git_trees / tree;
+        if (!port_name.empty())
+        {
+            git_tree_final = m_pimpl->m_registries_git_trees / git_tree_port_name_path_component(port_name) / tree;
+        }
+
         if (get_filesystem().exists(git_tree_final, IgnoreErrors{}))
         {
             return git_tree_final;
